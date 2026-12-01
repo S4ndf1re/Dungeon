@@ -32,7 +32,6 @@ public final class Var extends HMXExpr implements IVariable<HMXExpr, HMXType> {
       this.name = name;
     }
 
-    @SuppressWarnings("unused")
     private Var(Var other) {
       super(other);
       this.name = other.name;

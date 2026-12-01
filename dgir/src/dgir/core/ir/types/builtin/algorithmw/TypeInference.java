@@ -1,10 +1,5 @@
 package dgir.core.ir.types.builtin.algorithmw;
 
-import java.util.List;
-import java.util.Optional;
-
-import org.apache.commons.lang3.tuple.Pair;
-
 import dgir.core.ir.types.GeneralParameterizedNominalType;
 import dgir.core.ir.types.GeneralParameterizedNominalType.GeneralTypeParameter;
 import dgir.core.ir.types.InstEnv;
@@ -13,19 +8,28 @@ import dgir.core.ir.types.Symbol;
 import dgir.core.ir.types.TypeInferenceSolver;
 import dgir.core.ir.types.TypeVar;
 import dgir.core.ir.types.TypingException;
+import dgir.core.ir.types.builtin.algorithmw.expr.Abs;
 import dgir.core.ir.types.builtin.algorithmw.expr.Ann;
 import dgir.core.ir.types.builtin.algorithmw.expr.App;
-import dgir.core.ir.types.builtin.algorithmw.expr.Abs;
+import dgir.core.ir.types.builtin.algorithmw.expr.Block;
 import dgir.core.ir.types.builtin.algorithmw.expr.LetRec;
 import dgir.core.ir.types.builtin.algorithmw.expr.Lit;
 import dgir.core.ir.types.builtin.algorithmw.expr.Seq;
 import dgir.core.ir.types.builtin.algorithmw.expr.Var;
-import dgir.core.ir.types.builtin.algorithmw.expr.Block;
 import dgir.core.ir.types.compatibility.ConverterRegistry.TypeDialectConverterRegistry;
 import dgir.core.ir.types.compatibility.ExprOrOperator;
+import dgir.core.ir.types.traits.ICommonSolver;
+import dgir.core.ir.types.traits.IGeneralBlockConvertible;
+import java.util.List;
+import java.util.Optional;
+import org.apache.commons.lang3.tuple.Pair;
 
 public final class TypeInference
-    extends TypeInferenceSolver<TypeInference, Expr, AlgorithmWType> {
+  extends TypeInferenceSolver<TypeInference, Expr, AlgorithmWType>
+  implements
+    ICommonSolver<Expr, AlgorithmWType, TypeInference>,
+    IGeneralBlockConvertible<Expr, AlgorithmWType, TypeInference>
+{
 
   private int currentLevel;
 
@@ -39,20 +43,44 @@ public final class TypeInference
   }
 
   @Override
-  public Pair<AlgorithmWType, Optional<ConversionContext<Expr, AlgorithmWType>>> generalNominalTypeToInferenceType(
-      GeneralParameterizedNominalType type,
-      Optional<ConversionContext<Expr, AlgorithmWType>> data) {
-    List<AlgorithmWType> paramTypes = type.getTypedParameters().stream().map(param -> switch (param) {
-      case GeneralTypeParameter.Concrete con -> this.generalNominalTypeToInferenceType(con.ty(), data).getLeft();
-      case GeneralTypeParameter.Unknown unk -> new AlgorithmWType.Var(new TypeVar<>());
-      case GeneralTypeParameter.Numeric num -> new AlgorithmWType.NumericType(num.number());
-    }).toList();
+  public Pair<
+    AlgorithmWType,
+    Optional<ConversionContext<Expr, AlgorithmWType>>
+  > generalNominalTypeToInferenceType(
+    GeneralParameterizedNominalType type,
+    Optional<ConversionContext<Expr, AlgorithmWType>> data
+  ) {
+    List<AlgorithmWType> paramTypes = type
+      .getTypedParameters()
+      .stream()
+      .map(
+        param ->
+          switch (param) {
+            case GeneralTypeParameter.Concrete con -> this.generalNominalTypeToInferenceType(
+              con.ty(),
+              data
+            ).getLeft();
+            case GeneralTypeParameter.Unknown unk -> new AlgorithmWType.Var(
+              new TypeVar<>()
+            );
+            case GeneralTypeParameter.Numeric num -> new AlgorithmWType.NumericType(
+              num.number()
+            );
+          }
+      )
+      .toList();
 
-    return Pair.of(new AlgorithmWType.LitType(type.getIdent(), paramTypes), null);
+    return Pair.of(
+      new AlgorithmWType.LitType(type.getIdent(), paramTypes),
+      null
+    );
   }
 
   @Override
-  public Expr Let(List<Pair<Symbol<Expr, AlgorithmWType>, Expr>> bindings, Expr body) {
+  public Expr Let(
+    List<Pair<Symbol<Expr, AlgorithmWType>, Expr>> bindings,
+    Expr body
+  ) {
     return new LetRec(bindings, body);
   }
 
@@ -92,13 +120,19 @@ public final class TypeInference
   }
 
   @Override
-  public SolveResult<Expr, AlgorithmWType> solve(ExprOrOperator<Expr, AlgorithmWType> exprOrOp) {
+  public SolveResult<Expr, AlgorithmWType> solve(
+    ExprOrOperator<Expr, AlgorithmWType> exprOrOp
+  ) {
     Env env = new Env();
     Expr expr = this.asExpression(exprOrOp);
     InferResult res = this.infer(expr, env);
     var finalType = res.type();
 
-    var instantiated = expr.instantiate(this, new InstEnv<>(expr), Subst.newEmpty());
+    var instantiated = expr.instantiate(
+      this,
+      new InstEnv<>(expr),
+      Subst.newEmpty()
+    );
 
     instantiated = this.postSolve(instantiated);
 
@@ -146,19 +180,30 @@ public final class TypeInference
         this.unify(a.to, b.to);
       }
       case AlgorithmWType.LitType a -> {
-        if (!(right instanceof AlgorithmWType.LitType b && b.tyName.equals(a.tyName))) {
+        if (
+          !(
+            right instanceof AlgorithmWType.LitType b &&
+            b.tyName.equals(a.tyName)
+          )
+        ) {
           throw new TypingException.UnificationFailed(left, right);
         }
         if (a.parameters.size() != b.parameters.size()) {
           throw new RuntimeException(
-              "Parameter count mismatch: " + a.parameters.size() + " vs " + b.parameters.size());
+            "Parameter count mismatch: " +
+              a.parameters.size() +
+              " vs " +
+              b.parameters.size()
+          );
         }
         for (int i = 0; i < a.parameters.size(); i++) {
           this.unify(a.parameters.get(i), b.parameters.get(i));
         }
       }
       case AlgorithmWType.NumericType a -> {
-        if (!(right instanceof AlgorithmWType.NumericType b && a.size == b.size)) {
+        if (
+          !(right instanceof AlgorithmWType.NumericType b && a.size == b.size)
+        ) {
           throw new TypingException.UnificationFailed(left, right);
         }
       }
@@ -167,7 +212,12 @@ public final class TypeInference
           throw new TypingException.UnificationFailed(left, right);
         }
         if (a.elements.size() != b.elements.size()) {
-          throw new TypingException.TupleSizeMismatch(a, b, a.elements.size(), b.elements.size());
+          throw new TypingException.TupleSizeMismatch(
+            a,
+            b,
+            a.elements.size(),
+            b.elements.size()
+          );
         }
         for (int i = 0; i < a.elements.size(); i++) {
           this.unify(a.elements.get(i), b.elements.get(i));

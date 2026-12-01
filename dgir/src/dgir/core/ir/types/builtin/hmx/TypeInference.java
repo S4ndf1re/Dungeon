@@ -1,16 +1,8 @@
 package dgir.core.ir.types.builtin.hmx;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-
-import org.apache.commons.lang3.tuple.Pair;
-
+import dgir.core.ir.types.Expression.ExpressionVisitor;
+import dgir.core.ir.types.Expression.ExpressionVisitor.VisitGetChildrenOption;
+import dgir.core.ir.types.Expression.ExpressionVisitor.VisitOrder;
 import dgir.core.ir.types.GeneralParameterizedNominalType;
 import dgir.core.ir.types.GeneralParameterizedNominalType.GeneralTypeParameter;
 import dgir.core.ir.types.InstEnv;
@@ -19,25 +11,37 @@ import dgir.core.ir.types.Symbol;
 import dgir.core.ir.types.TypeInferenceSolver;
 import dgir.core.ir.types.TypeVar;
 import dgir.core.ir.types.TypingException;
-import dgir.core.ir.types.Expression.ExpressionVisitor;
-import dgir.core.ir.types.Expression.ExpressionVisitor.VisitGetChildrenOption;
-import dgir.core.ir.types.Expression.ExpressionVisitor.VisitOrder;
-import dgir.core.ir.types.builtin.hmx.expr.Ann;
-import dgir.core.ir.types.builtin.hmx.expr.App;
 import dgir.core.ir.types.builtin.hmx.Constraint.DetermineByCallbackAndUnify;
 import dgir.core.ir.types.builtin.hmx.expr.Abs;
+import dgir.core.ir.types.builtin.hmx.expr.Ann;
+import dgir.core.ir.types.builtin.hmx.expr.App;
+import dgir.core.ir.types.builtin.hmx.expr.Block;
 import dgir.core.ir.types.builtin.hmx.expr.LetMix;
 import dgir.core.ir.types.builtin.hmx.expr.LetRec;
 import dgir.core.ir.types.builtin.hmx.expr.Lit;
 import dgir.core.ir.types.builtin.hmx.expr.Seq;
 import dgir.core.ir.types.builtin.hmx.expr.Var;
-import dgir.core.ir.types.builtin.hmx.expr.Block;
 import dgir.core.ir.types.builtin.hmx.traits.OneShotConstraint;
 import dgir.core.ir.types.compatibility.ConverterRegistry.TypeDialectConverterRegistry;
 import dgir.core.ir.types.compatibility.ExprOrOperator;
+import dgir.core.ir.types.traits.ICommonSolver;
+import dgir.core.ir.types.traits.IGeneralBlockConvertible;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.apache.commons.lang3.tuple.Pair;
 
 public final class TypeInference
-    extends TypeInferenceSolver<TypeInference, HMXExpr, HMXType> {
+  extends TypeInferenceSolver<TypeInference, HMXExpr, HMXType>
+  implements
+    ICommonSolver<HMXExpr, HMXType, TypeInference>,
+    IGeneralBlockConvertible<HMXExpr, HMXType, TypeInference>
+{
 
   private int currentLevel;
   private boolean allowDeferral;
@@ -59,30 +63,59 @@ public final class TypeInference
   }
 
   @Override
-  public Pair<HMXType, Optional<ConversionContext<HMXExpr, HMXType>>> generalNominalTypeToInferenceType(
-      GeneralParameterizedNominalType type,
-      Optional<ConversionContext<HMXExpr, HMXType>> data) {
-    List<HMXType> paramTypes = type.getTypedParameters().stream().map(param -> switch (param) {
-      case GeneralTypeParameter.Concrete con -> this.generalNominalTypeToInferenceType(con.ty(), data).getLeft();
-      case GeneralTypeParameter.Unknown unk -> new HMXType.Var(new TypeVar<>());
-      case GeneralTypeParameter.Numeric num -> new HMXType.NumericType(num.number());
-    }).toList();
+  public Pair<
+    HMXType,
+    Optional<ConversionContext<HMXExpr, HMXType>>
+  > generalNominalTypeToInferenceType(
+    GeneralParameterizedNominalType type,
+    Optional<ConversionContext<HMXExpr, HMXType>> data
+  ) {
+    List<HMXType> paramTypes = type
+      .getTypedParameters()
+      .stream()
+      .map(
+        param ->
+          switch (param) {
+            case GeneralTypeParameter.Concrete con -> this.generalNominalTypeToInferenceType(
+              con.ty(),
+              data
+            ).getLeft();
+            case GeneralTypeParameter.Unknown unk -> new HMXType.Var(
+              new TypeVar<>()
+            );
+            case GeneralTypeParameter.Numeric num -> new HMXType.NumericType(
+              num.number()
+            );
+          }
+      )
+      .toList();
 
     return Pair.of(new HMXType.LitType(type.getIdent(), paramTypes), null);
   }
 
   @Override
-  public HMXExpr Let(List<Pair<Symbol<HMXExpr, HMXType>, HMXExpr>> bindings, HMXExpr body) {
+  public HMXExpr Let(
+    List<Pair<Symbol<HMXExpr, HMXType>, HMXExpr>> bindings,
+    HMXExpr body
+  ) {
     return new LetRec(bindings, body);
   }
 
   @Override
   public HMXExpr LetPoly(
-      List<Pair<Symbol<HMXExpr, HMXType>, Pair<HMXExpr, Boolean>>> bindings, HMXExpr body) {
-    var mixDefs = bindings.stream()
-        .map(bnd -> new LetMix.MixDef(bnd.getLeft(), bnd.getRight().getLeft(),
-            bnd.getRight().getRight()))
-        .toList();
+    List<Pair<Symbol<HMXExpr, HMXType>, Pair<HMXExpr, Boolean>>> bindings,
+    HMXExpr body
+  ) {
+    var mixDefs = bindings
+      .stream()
+      .map(bnd ->
+        new LetMix.MixDef(
+          bnd.getLeft(),
+          bnd.getRight().getLeft(),
+          bnd.getRight().getRight()
+        )
+      )
+      .toList();
     return new LetMix(mixDefs, body);
   }
 
@@ -125,7 +158,11 @@ public final class TypeInference
    * Enqueues every free type variable of {@code type} (union-find roots only)
    * that has not been enqueued yet.
    */
-  private void enqueueTypeVars(HMXType type, Deque<TypeVar<HMXType>> queue, Set<TypeVar<HMXType>> enqueued) {
+  private void enqueueTypeVars(
+    HMXType type,
+    Deque<TypeVar<HMXType>> queue,
+    Set<TypeVar<HMXType>> enqueued
+  ) {
     for (var tv : type.freeTypeVars()) {
       var root = tv.find();
       if (enqueued.add(root)) {
@@ -139,7 +176,11 @@ public final class TypeInference
    * constraint, so the determination worklist can compose bounds for variables
    * that are only referenced by constraints still waiting to be solved.
    */
-  private void enqueueTypeVars(Constraint constraint, Deque<TypeVar<HMXType>> queue, Set<TypeVar<HMXType>> enqueued) {
+  private void enqueueTypeVars(
+    Constraint constraint,
+    Deque<TypeVar<HMXType>> queue,
+    Set<TypeVar<HMXType>> enqueued
+  ) {
     for (var tv : constraint.freeTypeVars()) {
       var root = tv.find();
       if (enqueued.add(root)) {
@@ -157,13 +198,21 @@ public final class TypeInference
     return this.genericVars.stream().anyMatch(v -> v.find() == root);
   }
 
-  private boolean determineWorklist(Deque<TypeVar<HMXType>> queue, Set<TypeVar<HMXType>> visited,
-      boolean allowUpperBoundGuess, boolean keepGenericOpen) {
+  private boolean determineWorklist(
+    Deque<TypeVar<HMXType>> queue,
+    Set<TypeVar<HMXType>> visited,
+    boolean allowUpperBoundGuess,
+    boolean keepGenericOpen
+  ) {
     var progress = false;
     while (!queue.isEmpty()) {
       var root = queue.poll().find();
-      var guess = allowUpperBoundGuess && !(keepGenericOpen && this.isGeneric(root));
-      progress |= new HMXType.Var(root).determineTypeWhenBoundConstrainted(this, guess);
+      var guess =
+        allowUpperBoundGuess && !(keepGenericOpen && this.isGeneric(root));
+      progress |= new HMXType.Var(root).determineTypeWhenBoundConstrainted(
+        this,
+        guess
+      );
       for (var bound : root.getLowerBounds()) {
         this.enqueueTypeVars(bound, queue, visited);
       }
@@ -178,19 +227,22 @@ public final class TypeInference
   }
 
   @Override
-  public SolveResult<HMXExpr, HMXType> solve(ExprOrOperator<HMXExpr, HMXType> exprOrOp) {
+  public SolveResult<HMXExpr, HMXType> solve(
+    ExprOrOperator<HMXExpr, HMXType> exprOrOp
+  ) {
     Env env = new Env();
     HMXExpr expr = this.asExpression(exprOrOp);
     var resultType = new HMXType.Var(new TypeVar<HMXType>());
     GenerateResult res = this.generate(expr, env, resultType);
 
-
     // Allow Deferral, i.e. collect all constraints that could not get solved, yet.
     // Those constrants land in the deferred constraint list and is to be solved later
     this.allowDeferral = true;
-    this.solveConstraint(new Constraint.Exists(res.constr(), resultType.tyVar), env);
+    this.solveConstraint(
+      new Constraint.Exists(res.constr(), resultType.tyVar),
+      env
+    );
     this.allowDeferral = false;
-
 
     // Pass 1: determination from lower bounds only — evidence-driven; the
     // deferred constraints drain until stable and annotations decide the rest.
@@ -199,15 +251,20 @@ public final class TypeInference
     this.runToFixpoint(expr, resultType, env);
 
     // The result types are unsound as constraints where not solvable
-    var remaining = this.deferredConstraints.stream()
-        .filter(c -> !(c instanceof Constraint.Trivial))
-        .filter(c -> c.freeTypeVars().stream().noneMatch(this::isGeneric))
-        .toList();
+    var remaining = this.deferredConstraints
+      .stream()
+      .filter(c -> !(c instanceof Constraint.Trivial))
+      .filter(c -> c.freeTypeVars().stream().noneMatch(this::isGeneric))
+      .toList();
     if (!remaining.isEmpty()) {
       throw new TypingException.NotFullySpecified(resultType.deref());
     }
 
-    var instantiated = expr.instantiate(this, new InstEnv<>(expr), Subst.newEmpty());
+    var instantiated = expr.instantiate(
+      this,
+      new InstEnv<>(expr),
+      Subst.newEmpty()
+    );
 
     instantiated = this.postSolve(instantiated);
 
@@ -218,8 +275,12 @@ public final class TypeInference
    * One round of deferred constraint draining plus lower-bound-driven
    * determination over the not-yet-instantiated expression.
    */
-  private boolean deferredAndDeterminationRound(HMXExpr expr, HMXType resultType, Env env,
-      boolean allowUpperBoundGuess) {
+  private boolean deferredAndDeterminationRound(
+    HMXExpr expr,
+    HMXType resultType,
+    Env env,
+    boolean allowUpperBoundGuess
+  ) {
     var progress = false;
 
     if (!this.deferredConstraints.isEmpty()) {
@@ -252,13 +313,20 @@ public final class TypeInference
     // Every expression's type, including the bodies of let-bound definitions:
     // a variable decided only by bounds (subtype leaves are normalized away)
     // is otherwise reachable from nowhere and would stay open.
-    new ExpressionVisitor<HMXExpr, HMXType>(VisitOrder.IN_ORDER, VisitGetChildrenOption.ALL_CHILDREN).visit(expr,
-        e -> {
-          if (e.getInferredType().isPresent()) {
-            this.enqueueTypeVars(e.getInferredType().get(), queue, visited);
-          }
-        });
-    progress |= this.determineWorklist(queue, visited, allowUpperBoundGuess, true);
+    new ExpressionVisitor<HMXExpr, HMXType>(
+      VisitOrder.IN_ORDER,
+      VisitGetChildrenOption.ALL_CHILDREN
+    ).visit(expr, e -> {
+      if (e.getInferredType().isPresent()) {
+        this.enqueueTypeVars(e.getInferredType().get(), queue, visited);
+      }
+    });
+    progress |= this.determineWorklist(
+      queue,
+      visited,
+      allowUpperBoundGuess,
+      true
+    );
     return progress;
   }
 
@@ -270,11 +338,21 @@ public final class TypeInference
   private void runToFixpoint(HMXExpr expr, HMXType resultType, Env env) {
     var progress = true;
     while (progress) {
-      progress = this.deferredAndDeterminationRound(expr, resultType, env, false);
+      progress = this.deferredAndDeterminationRound(
+        expr,
+        resultType,
+        env,
+        false
+      );
     }
     progress = true;
     while (progress) {
-      progress = this.deferredAndDeterminationRound(expr, resultType, env, true);
+      progress = this.deferredAndDeterminationRound(
+        expr,
+        resultType,
+        env,
+        true
+      );
     }
   }
 
@@ -321,12 +399,18 @@ public final class TypeInference
         this.unify(a.to, b.to);
       }
       case HMXType.LitType a -> {
-        if (!(right instanceof HMXType.LitType b && b.tyName.equals(a.tyName))) {
+        if (
+          !(right instanceof HMXType.LitType b && b.tyName.equals(a.tyName))
+        ) {
           throw new TypingException.UnificationFailed(left, right);
         }
         if (a.parameters.size() != b.parameters.size()) {
           throw new RuntimeException(
-              "Parameter count mismatch: " + a.parameters.size() + " vs " + b.parameters.size());
+            "Parameter count mismatch: " +
+              a.parameters.size() +
+              " vs " +
+              b.parameters.size()
+          );
         }
         for (int i = 0; i < a.parameters.size(); i++) {
           this.unify(a.parameters.get(i), b.parameters.get(i));
@@ -342,7 +426,12 @@ public final class TypeInference
           throw new TypingException.UnificationFailed(left, right);
         }
         if (a.elements.size() != b.elements.size()) {
-          throw new TypingException.TupleSizeMismatch(a, b, a.elements.size(), b.elements.size());
+          throw new TypingException.TupleSizeMismatch(
+            a,
+            b,
+            a.elements.size(),
+            b.elements.size()
+          );
         }
         for (int i = 0; i < a.elements.size(); i++) {
           this.unify(a.elements.get(i), b.elements.get(i));
@@ -392,7 +481,10 @@ public final class TypeInference
     return new HMXType.Arrow(from, to);
   }
 
-  public static final class UnresolvedSubtypeException extends RuntimeException {
+  public static final class UnresolvedSubtypeException
+    extends RuntimeException
+  {
+
     public final HMXType left;
     public final HMXType right;
 
@@ -406,7 +498,6 @@ public final class TypeInference
   public void subtype(HMXType left, HMXType right) {
     var l = left.deref();
     var r = right.deref();
-
 
     if (l instanceof HMXType.Var lv) {
       if (r instanceof HMXType.Var rv) {
@@ -431,7 +522,6 @@ public final class TypeInference
     }
 
     if (r instanceof HMXType.Var rv) {
-
       l.occursCheckAjustLevel(rv.tyVar);
 
       // Closure: the new lower bound must fit every upper bound of the
@@ -468,10 +558,11 @@ public final class TypeInference
       if (a.tyName.equals(b.tyName)) {
         if (a.parameters.size() != b.parameters.size()) {
           throw new RuntimeException(
-              "Parameter count mismatch: " +
-                  a.parameters.size() +
-                  " vs " +
-                  b.parameters.size());
+            "Parameter count mismatch: " +
+              a.parameters.size() +
+              " vs " +
+              b.parameters.size()
+          );
         }
 
         // Covariant type parameters.
@@ -485,7 +576,9 @@ public final class TypeInference
       throw new TypingException.SubtypingFailed(l, r);
     }
 
-    if (l instanceof HMXType.NumericType a && r instanceof HMXType.NumericType b) {
+    if (
+      l instanceof HMXType.NumericType a && r instanceof HMXType.NumericType b
+    ) {
       if (a.size <= b.size) {
         return;
       }
@@ -496,10 +589,11 @@ public final class TypeInference
     if (l instanceof HMXType.Tuple a && r instanceof HMXType.Tuple b) {
       if (a.elements.size() != b.elements.size()) {
         throw new TypingException.TupleSizeMismatch(
-            a,
-            b,
-            a.elements.size(),
-            b.elements.size());
+          a,
+          b,
+          a.elements.size(),
+          b.elements.size()
+        );
       }
 
       // Covariant element-wise.
@@ -537,10 +631,13 @@ public final class TypeInference
     this.currentLevel += 1;
     constr.solve(this, env);
     this.currentLevel -= 1;
-
   }
 
-  public Scheme solveConstraintAndGeneralize(Constraint constr, Env env, HMXType type) {
+  public Scheme solveConstraintAndGeneralize(
+    Constraint constr,
+    Env env,
+    HMXType type
+  ) {
     var markConstraint = new Constraint.Trivial();
     this.addDeferredConstraint(markConstraint);
 
@@ -558,11 +655,19 @@ public final class TypeInference
 
     List<Constraint> deferred = List.of();
     if (this.deferredConstraints.size() > 1) {
-      deferred = this.deferredConstraints.subList(idx + 1, this.deferredConstraints.size());
+      deferred = this.deferredConstraints.subList(
+        idx + 1,
+        this.deferredConstraints.size()
+      );
     }
-    this.deferredConstraints = new ArrayList<>(this.deferredConstraints.subList(0, idx));
+    this.deferredConstraints = new ArrayList<>(
+      this.deferredConstraints.subList(0, idx)
+    );
 
-    return finalType.generalize(this.currentLevel, new Constraint.And(deferred));
+    return finalType.generalize(
+      this.currentLevel,
+      new Constraint.And(deferred)
+    );
   }
 
   public void addDeferredConstraint(Constraint constr) {
