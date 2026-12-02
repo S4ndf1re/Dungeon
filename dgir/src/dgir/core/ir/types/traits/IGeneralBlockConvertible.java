@@ -22,8 +22,9 @@ public interface IGeneralBlockConvertible<
   E extends Expression<E, T>,
   T extends Type<T>,
   SolverT extends TypeInferenceSolver<SolverT, E, T>
-    & ICommonSolver<E, T, SolverT>
+    & IBaseSolver<E, T, SolverT>
 > {
+
   private List<
     Pair<Symbol<E, T>, Pair<E, Boolean>>
   > createPossiblyRecursiveMixBindingsFromSimpleBindings(
