@@ -1,9 +1,7 @@
 package dgir.core.ir.types.builtin.systemf.expr;
 
 import java.util.List;
-import java.util.Optional;
 
-import dgir.core.ir.Operation;
 import dgir.core.ir.types.InstEnv;
 import dgir.core.ir.types.Symbol;
 import dgir.core.ir.types.traits.ICell;
@@ -44,26 +42,6 @@ public final class Cell extends Expr implements IExpressionCell<Expr, SystemFTyp
   @Override
   public int hashCode() {
     return System.identityHashCode(this);
-  }
-
-  @Override
-  public Optional<SystemFType> getInferredType() {
-    return cellValue.getInferredType();
-  }
-
-  @Override
-  public void setInferredType(Optional<SystemFType> inferredType) {
-    cellValue.setInferredType(inferredType);
-  }
-
-  @Override
-  public void setParentScopeExpression(Optional<Expr> expr, Optional<Integer> position) {
-    this.cellValue.setParentScopeExpression(expr, position);
-  }
-
-  @Override
-  public Optional<Operation> getUnderlyingOperation() {
-    return cellValue.getUnderlyingOperation();
   }
 
   @Override

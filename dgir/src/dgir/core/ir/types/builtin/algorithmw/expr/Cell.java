@@ -1,9 +1,7 @@
 package dgir.core.ir.types.builtin.algorithmw.expr;
 
 import java.util.List;
-import java.util.Optional;
 
-import dgir.core.ir.Operation;
 import dgir.core.ir.types.InstEnv;
 import dgir.core.ir.types.Symbol;
 import dgir.core.ir.types.traits.ICell;
@@ -53,36 +51,6 @@ import dgir.core.ir.types.builtin.algorithmw.TypeInference;
     @Override
     public int hashCode() {
       return System.identityHashCode(this);
-    }
-
-    @Override
-    public Optional<AlgorithmWType> getInferredType() {
-      return cellValue.getInferredType();
-    }
-
-    @Override
-    public void setInferredType(Optional<AlgorithmWType> inferredType) {
-      cellValue.setInferredType(inferredType);
-    }
-
-    @Override
-    public Optional<Operation> getUnderlyingOperation() {
-      return cellValue.getUnderlyingOperation();
-    }
-
-    @Override
-    public void setParentScopeExpression(Optional<Expr> expr, Optional<Integer> position) {
-      this.cellValue.setParentScopeExpression(expr, position);
-    }
-
-    @Override
-    public Optional<Expr> getParentScopeExpr() {
-      return this.cellValue.getParentScopeExpr();
-    }
-
-    @Override
-    public Optional<Integer> getParentScopePosition() {
-      return this.cellValue.getParentScopePosition();
     }
 
     @Override

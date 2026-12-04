@@ -99,12 +99,25 @@ public abstract class Expression<E extends Expression<E, T>, T extends Type<T>> 
     this.location = loc;
   }
 
+  /**
+   * The expression holding the state of this expression. A cell (see
+   * {@link IExpressionCell}) is transparent: its inferred type, underlying
+   * operation and parent scope are the ones of the expression it references.
+   */
+  private Expression<E, T> stateHolder() {
+    Expression<E, T> holder = this;
+    while (holder instanceof IExpressionCell) {
+      holder = holder.unwrapOrThis();
+    }
+    return holder;
+  }
+
   public void setInferredType(Optional<T> inferredType) {
-    this.inferredType = Optional.ofNullable(inferredType.orElse(null));
+    this.stateHolder().inferredType = Optional.ofNullable(inferredType.orElse(null));
   }
 
   public Optional<T> getInferredType() {
-    return this.inferredType;
+    return this.stateHolder().inferredType;
   }
 
   public boolean isA(Class<?> clazz) {
@@ -182,20 +195,21 @@ public abstract class Expression<E extends Expression<E, T>, T extends Type<T>> 
   }
 
   public Optional<Operation> getUnderlyingOperation() {
-    return this.underlyingOperation;
+    return this.stateHolder().underlyingOperation;
   }
 
   public Optional<E> getParentScopeExpr() {
-    return this.parentScopeExpression;
+    return this.stateHolder().parentScopeExpression;
   }
 
   public Optional<Integer> getParentScopePosition() {
-    return this.parentScopePosition;
+    return this.stateHolder().parentScopePosition;
   }
 
   public void setParentScopeExpression(Optional<E> expr, Optional<Integer> position) {
-    this.parentScopeExpression = expr;
-    this.parentScopePosition = position;
+    var holder = this.stateHolder();
+    holder.parentScopeExpression = expr;
+    holder.parentScopePosition = position;
   }
 
   /**
