@@ -16,13 +16,14 @@ import dgir.core.ir.types.builtin.systemf.TypeInference;
 import dgir.core.ir.types.builtin.systemf.TypeResult;
 import dgir.core.ir.types.compatibility.Scope;
 import dgir.core.ir.types.traits.IAbstraction;
+import dgir.core.ir.types.traits.IInstanceBoundary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-public final class Abs extends Expr implements IAbstraction<Expr, SystemFType> {
+public final class Abs extends Expr implements IAbstraction<Expr, SystemFType>, IInstanceBoundary {
 
   private Optional<Symbol<Expr, SystemFType>> name;
   private final Optional<SystemFType> type;

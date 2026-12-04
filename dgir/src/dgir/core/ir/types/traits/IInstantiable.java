@@ -1,6 +1,5 @@
 package dgir.core.ir.types.traits;
 
-import java.util.HashSet;
 import java.util.Set;
 
 import dgir.core.ir.types.Expression;
@@ -94,17 +93,17 @@ public interface IInstantiable<E extends Expression<E, T> & IInstantiable<E, T, 
   public default E instantiate(EngineT engine, InstEnv<E, T, S> env, S solutionContext) {
     // The memo and hash consing are keyed by the solution restricted to the type
     // variables deciding this instance: the ones reachable from this expression,
-    // so equal instances reached under different (caller) solutions are shared,
-    // and the ones of the enclosing function's signature, as everything within a
-    // function belongs to that function's instance, even if its own type does not
-    // mention them.
+    // so equal instances reached under different (caller) solutions are shared.
+    // The env adds the owning function instance to the key (see
+    // InstEnv#instanceKey), as everything within a function belongs to that
+    // function's instance, even if its own type does not mention any type
+    // variable deciding it.
     // TODO: this is O(n^3) in the worst case: for each of the n visits, restrictTo
     // applies the solution (O(|S|)) to each reachable type variable (O(n)).
     // Collecting the free type variables bottom up only removes the O(n) walk;
     // apply also has to stop being linear in the solution.
-    var typeVars = new HashSet<>(env.getReachableTypeVars((E) this));
-    typeVars.addAll(env.getFunctionTypeVars());
-    return this.instantiate(engine, env, solutionContext, solutionContext.restrictTo(typeVars));
+    return this.instantiate(engine, env, solutionContext,
+        solutionContext.restrictTo(env.getReachableTypeVars((E) this)));
   }
 
   /**
@@ -173,14 +172,15 @@ public interface IInstantiable<E extends Expression<E, T> & IInstantiable<E, T, 
           var copiedExpr = referencedExprAsExpr.copy();
           copiedExpr.setParentScopeExpression(scopeExpression, referencedFromEnv.map(e -> e.getRight()));
 
-          // A referenced function is its own instance, independent of the function
-          // calling it: only the type variables reachable from it decide its key,
-          // and it starts a new enclosing function for everything within it.
+          // A referenced instance boundary (e.g. a function) is its own instance,
+          // independent of the instance referencing it: only the type variables
+          // reachable from it decide its key, and it owns everything within it.
           E instantiatedReferenced;
-          if (copiedExpr.isA(IAbstraction.class)) {
-            IInstantiable<E, T, S, EngineT> function = copiedExpr;
-            instantiatedReferenced = function.instantiate(engine, env.forFunction(copiedExpr), finalSolutionCtx,
-                finalSolutionCtx.restrictTo(env.getReachableTypeVars(copiedExpr)));
+          if (copiedExpr.isA(IInstanceBoundary.class)) {
+            S instanceKey = finalSolutionCtx.restrictTo(env.getReachableTypeVars(copiedExpr));
+            instantiatedReferenced = copiedExpr.instantiate(engine,
+                env.forInstance(referencedFromEnv.get().getLeft(), scopeExpression, instanceKey),
+                finalSolutionCtx);
           } else {
             instantiatedReferenced = copiedExpr.instantiate(engine, env, finalSolutionCtx);
           }

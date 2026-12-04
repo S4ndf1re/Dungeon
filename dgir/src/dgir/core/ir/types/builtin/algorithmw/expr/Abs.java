@@ -16,6 +16,7 @@ import dgir.core.ir.types.TypeIdent;
 import dgir.core.ir.types.TypeVar;
 import dgir.core.ir.types.compatibility.Scope;
 import dgir.core.ir.types.traits.IAbstraction;
+import dgir.core.ir.types.traits.IInstanceBoundary;
 import dgir.core.ir.types.builtin.algorithmw.Expr;
 import dgir.core.ir.types.builtin.algorithmw.AlgorithmWType;
 import dgir.core.ir.types.builtin.algorithmw.Env;
@@ -24,7 +25,7 @@ import dgir.core.ir.types.builtin.algorithmw.Scheme;
 import dgir.core.ir.types.builtin.algorithmw.Subst;
 import dgir.core.ir.types.builtin.algorithmw.TypeInference;
 
-public final class Abs extends Expr implements IAbstraction<Expr, AlgorithmWType> {
+public final class Abs extends Expr implements IAbstraction<Expr, AlgorithmWType>, IInstanceBoundary {
 
   private List<Symbol<Expr, AlgorithmWType>> params;
   private Expr body;

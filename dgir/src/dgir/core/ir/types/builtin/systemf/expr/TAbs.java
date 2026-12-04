@@ -16,8 +16,9 @@ import dgir.core.ir.types.builtin.systemf.SystemFType;
 import dgir.core.ir.types.builtin.systemf.TypeInference;
 import dgir.core.ir.types.builtin.systemf.TypeResult;
 import dgir.core.ir.types.traits.IAbstraction;
+import dgir.core.ir.types.traits.IInstanceBoundary;
 
-public final class TAbs extends Expr implements IAbstraction<Expr, SystemFType> {
+public final class TAbs extends Expr implements IAbstraction<Expr, SystemFType>, IInstanceBoundary {
 
   private final TypeVar<SystemFType> variable;
   private final Expr body;

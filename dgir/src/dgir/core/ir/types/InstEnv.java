@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -16,7 +15,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import dgir.core.ir.types.Expression.ExpressionVisitor.VisitGetChildrenOption;
 import dgir.core.ir.types.Expression.ExpressionVisitor.VisitOrder;
-import dgir.core.ir.types.traits.IAbstraction;
 import dgir.core.ir.types.traits.IExpressionCell;
 import dgir.core.ir.types.traits.IVariable;
 
@@ -24,10 +22,10 @@ public final class InstEnv<E extends Expression<E, T>, T extends Type<T>, S> ext
   private Optional<InstEnv<E, T, S>> parentEnv;
   private E bindingExpression;
   private HashMap<Symbol<E, T>, Pair<E, Integer>> env;
-  private HashMap<Pair<E, S>, Optional<E>> visited;
-  private HashMap<Pair<E, S>, E> visitIdentities;
+  private HashMap<InstanceKey<E, S>, Optional<E>> visited;
+  private HashMap<InstanceKey<E, S>, E> visitIdentities;
   private IdentityHashMap<E, List<IExpressionCell<E, T>>> memoryCells;
-  private Set<TypeVar<T>> functionTypeVars;
+  private Owner<E, S> owner;
 
   public InstEnv(E expr) {
     this.parentEnv = Optional.empty();
@@ -36,7 +34,7 @@ public final class InstEnv<E extends Expression<E, T>, T extends Type<T>, S> ext
     this.visitIdentities = new HashMap<>();
     this.bindingExpression = expr;
     this.memoryCells = new IdentityHashMap<>();
-    this.functionTypeVars = Set.of();
+    this.owner = new Owner.Root<>();
   }
 
   public InstEnv(InstEnv<E, T, S> parent, E expr) {
@@ -49,7 +47,7 @@ public final class InstEnv<E extends Expression<E, T>, T extends Type<T>, S> ext
     this.visited = parent.visited;
     this.visitIdentities = parent.visitIdentities;
     this.memoryCells = parent.memoryCells;
-    this.functionTypeVars = parent.functionTypeVars;
+    this.owner = parent.owner;
   }
 
   public E getBindingExpression() {
@@ -66,43 +64,32 @@ public final class InstEnv<E extends Expression<E, T>, T extends Type<T>, S> ext
    * consing of instances.
    */
   public E getVisitIdentity(E expr, S solution) {
-    var existing = this.visitIdentities.putIfAbsent(Pair.of(expr, solution), expr);
+    var existing = this.visitIdentities.putIfAbsent(this.instanceKey(expr, solution), expr);
     return existing != null ? existing : expr;
   }
 
   /**
-   * The type variables of the signature of the enclosing function. They decide
-   * the instance of everything within that function.
+   * Everything in this env is instantiated within the instance owning it.
    */
-  public Set<TypeVar<T>> getFunctionTypeVars() {
-    return this.functionTypeVars;
+  @Override
+  protected Owner<E, S> owner() {
+    return this.owner;
   }
 
   /**
-   * Creates the env for the body of the given function. The type variables of its
-   * signature replace the ones of the enclosing function: a called function does
-   * not depend on its caller.
-   *
-   * <p>
-   * Only the signature is collected, not the whole body, as its types are fixed
-   * once the function is entered. Curried abstractions are part of the signature.
+   * The key of the given expression instantiated under the given solution, within
+   * the instance owning everything in this env.
    */
-  public InstEnv<E, T, S> forFunction(E function) {
-    var typeVars = new HashSet<TypeVar<T>>();
-    var current = function;
-    while (current.isA(IAbstraction.class)) {
-      current = current.unwrapOrThis();
-      current.getInferredType().ifPresent(ty -> typeVars.addAll(ty.freeTypeVars()));
-      // A wrapper, like an annotation, is transparent to isA, and has the actual
-      // abstraction as its child
-      current = current instanceof IAbstraction<?, ?> abstraction
-          ? ((IAbstraction<E, T>) abstraction).getAbstractionBody()
-          : current.getChildren().getFirst();
-    }
+  private InstanceKey<E, S> instanceKey(E expr, S solution) {
+    return new InstanceKey<>(expr, this.owner, solution);
+  }
 
-    var functionEnv = new InstEnv<E, T, S>(this, function);
-    functionEnv.functionTypeVars = Set.copyOf(typeVars);
-    return functionEnv;
+  public InstEnv<E, T, S> forInstance(E definition, Optional<E> scope, S key) {
+    // The instance env binds no symbols itself, hence it keeps the binding
+    // expression of this env
+    var instanceEnv = new InstEnv<E, T, S>(this, this.bindingExpression);
+    instanceEnv.owner = new Owner.Instance<>(definition, scope, key);
+    return instanceEnv;
   }
 
   /**
@@ -170,20 +157,20 @@ public final class InstEnv<E extends Expression<E, T>, T extends Type<T>, S> ext
   }
 
   public void visit(E expr, S solution) {
-    this.visited.put(Pair.of(expr, solution), Optional.empty());
+    this.visited.put(this.instanceKey(expr, solution), Optional.empty());
   }
 
   public boolean isVisisted(E expr, S solution) {
-    return this.visited.containsKey(Pair.of(expr, solution));
+    return this.visited.containsKey(this.instanceKey(expr, solution));
   }
 
   public void setSolution(E expr, S solution, E result) {
-    var key = Pair.of(expr, solution);
+    var key = this.instanceKey(expr, solution);
     this.visited.compute(key, (k, v) -> Optional.of(result));
   }
 
   public boolean hasSolution(E expr, S solution) {
-    var key = Pair.of(expr, solution);
+    var key = this.instanceKey(expr, solution);
     return this.visited.containsKey(key) && this.visited.get(key).isPresent();
   }
 
@@ -191,12 +178,12 @@ public final class InstEnv<E extends Expression<E, T>, T extends Type<T>, S> ext
     if (!this.hasSolution(expr, solution)) {
       throw new RuntimeException("" + expr + " must have  a solution");
     }
-    var key = Pair.of(expr, solution);
+    var key = this.instanceKey(expr, solution);
     return this.visited.get(key).get();
   }
 
   public Optional<E> getSolution(E expr, S solution) {
-    var key = Pair.of(expr, solution);
+    var key = this.instanceKey(expr, solution);
     if (this.visited.containsKey(key)) {
       return this.visited.get(key);
     } else {

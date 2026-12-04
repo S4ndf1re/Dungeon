@@ -1,8 +1,8 @@
 package dgir.core.ir.types;
 
 import java.util.HashMap;
-
-import org.apache.commons.lang3.tuple.Pair;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A utility class for hash consing (hash-based canonicalization) of
@@ -18,15 +18,42 @@ import org.apache.commons.lang3.tuple.Pair;
  *            extend {@link Type}.
  */
 public class HashConsing<E extends Expression<E, T>, T extends Type<T>, S> {
+  public sealed interface Owner<E, S> {
+    public record Root<E, S>() implements Owner<E, S> {
+      @Override
+      public String toString() {
+        return "root";
+      }
+    }
 
-  /**
-   * A map that stores canonical instances of expressions, keyed by the
-   * expression together with the solution it was instantiated under. Two
-   * instantiations of the same expression under different solutions (e.g. two
-   * scheme instances of a polymorphic function) must NOT share a node, as the
-   * per-instance unifications would otherwise corrupt each other.
-   */
-  public HashMap<Pair<E, S>, E> hashConsedExprs;
+    public record Instance<E, S>(E definition, Optional<E> scope, S key) implements Owner<E, S> {
+      @Override
+      public boolean equals(Object obj) {
+        return obj instanceof Instance<?, ?> other
+            && this.definition == other.definition
+            && this.scope.orElse(null) == other.scope.orElse(null)
+            && this.key.equals(other.key);
+      }
+
+      @Override
+      public int hashCode() {
+        return Objects.hash(
+            System.identityHashCode(this.definition),
+            System.identityHashCode(this.scope.orElse(null)),
+            this.key);
+      }
+
+      @Override
+      public String toString() {
+        return "instance(" + Integer.toHexString(System.identityHashCode(this.definition)) + ", " + this.key + ")";
+      }
+    }
+  }
+
+  public record InstanceKey<E, S>(E expr, Owner<E, S> owner, S solution) {
+  }
+
+  public HashMap<InstanceKey<E, S>, E> hashConsedExprs;
 
   /**
    * Initializes a new instance with an empty map for storing canonical
@@ -41,6 +68,13 @@ public class HashConsing<E extends Expression<E, T>, T extends Type<T>, S> {
   }
 
   /**
+   * The instance owning the expressions consed here.
+   */
+  protected Owner<E, S> owner() {
+    return new Owner.Root<>();
+  }
+
+  /**
    * Retrieves the canonical instance of the given expression instantiated
    * under the given solution. If no instance is stored yet, the expression is
    * added to the map and returned.
@@ -50,7 +84,7 @@ public class HashConsing<E extends Expression<E, T>, T extends Type<T>, S> {
    * @return The canonical instance for this expression/solution pair.
    */
   public E getConsed(E expr, S solution) {
-    var key = Pair.of(expr, solution);
+    var key = new InstanceKey<>(expr, this.owner(), solution);
     var existing = this.hashConsedExprs.putIfAbsent(key, expr);
     return existing != null ? existing : expr;
   }

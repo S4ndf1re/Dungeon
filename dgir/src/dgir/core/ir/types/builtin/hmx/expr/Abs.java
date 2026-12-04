@@ -22,8 +22,9 @@ import dgir.core.ir.types.builtin.hmx.Subst;
 import dgir.core.ir.types.builtin.hmx.TypeInference;
 import dgir.core.ir.types.compatibility.Scope;
 import dgir.core.ir.types.traits.IAbstraction;
+import dgir.core.ir.types.traits.IInstanceBoundary;
 
-public final class Abs extends HMXExpr implements IAbstraction<HMXExpr, HMXType> {
+public final class Abs extends HMXExpr implements IAbstraction<HMXExpr, HMXType>, IInstanceBoundary {
 
     private List<Symbol<HMXExpr, HMXType>> params;
     private HMXExpr body;
