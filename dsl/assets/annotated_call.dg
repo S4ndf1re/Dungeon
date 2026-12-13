@@ -2,4 +2,5 @@
 
 (defn main []
     (assert (= (abc : [int32] 10) 10))
+    (assert (= (abc : [int64] 10l) 10l))
 )

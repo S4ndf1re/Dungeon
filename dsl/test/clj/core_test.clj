@@ -58,13 +58,13 @@
          (ast/emit ctx))
      (let [program (.getFirst (.getOperations (first (em/get-blocks ctx))))
            vm (VM.)
-           ; _ (.printOp program)
+           _ (.printOp program)
            solver (.getNewSolverInstance inference-engine)
            exprOrOp (ExprOrOperator/of program)
            solve-result (.solve solver exprOrOp)
            instantiated (.instantiated solve-result)
            underlying-op (.get (.getUnderlyingOperation instantiated))
-           ; _ (.printOp underlying-op)
+           _ (.printOp underlying-op)
            resultOp (cast BuiltinOps$ProgramOp (.asOp underlying-op))]
        (.init vm resultOp)
        (t/is (.run vm) "VM execution aborted")))))
@@ -170,6 +170,8 @@
 (deftest annotated-function-call
   (testing "Annotated Function Test System-F"
     (annotated-function-call-test)))
+
+(annotated-function-call-test)
 
 (deftest unannotated-function
   (testing "Unannotated Function Test System-F"

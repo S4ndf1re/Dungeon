@@ -1,6 +1,5 @@
 (defn main []
-
-(let [a (read int32)]
-  (print "Echo: %d\n" a)
-)
+  (let [a (read int32)]
+    (print "Echo: %d\n" a)
+  )
 )
